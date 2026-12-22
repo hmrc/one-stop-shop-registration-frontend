@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 HM Revenue & Customs
+ * Copyright 2026 HM Revenue & Customs
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,6 +20,7 @@ import base.SpecBase
 import config.FrontendAppConfig
 import controllers.revalidation.routes as revalidateRoutes
 import controllers.routes
+import models.UserAnswers
 import models.core.{Match, TraderId}
 import models.requests.AuthenticatedDataRequest
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
@@ -31,14 +32,18 @@ import play.api.mvc.Result
 import play.api.mvc.Results.Redirect
 import play.api.test.FakeRequest
 import play.api.test.Helpers.running
+import repositories.AuthenticatedUserAnswersRepository
 import services.CoreRegistrationValidationService
 import uk.gov.hmrc.domain.Vrn
+import utils.FutureSyntax.FutureOps
 
 import java.time.LocalDate
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
 class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar with BeforeAndAfterEach {
+
+  private val mockSessionRepository: AuthenticatedUserAnswersRepository = mock[AuthenticatedUserAnswersRepository]
 
   private val genericMatch = Match(
     TraderId("333333333"),
@@ -52,7 +57,7 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
   )
 
   class Harness(service: CoreRegistrationValidationService, appConfig: FrontendAppConfig, revalidateSavedAnswers: Boolean = false) extends
-    CheckOtherCountryRegistrationFilterImpl(None, service, appConfig, stubClockAtArbitraryDate, revalidateSavedAnswers) {
+    CheckOtherCountryRegistrationFilterImpl(None, service, appConfig, stubClockAtArbitraryDate, revalidateSavedAnswers, mockSessionRepository) {
     def callFilter(request: AuthenticatedDataRequest[_]): Future[Option[Result]] = filter(request)
   }
 
@@ -77,6 +82,7 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
 
           running(app) {
 
+            when(mockSessionRepository.set(any[UserAnswers]())) thenReturn true.toFuture
             when(mockCoreRegistrationValidationService.searchUkVrn(eqTo(vrn))(any(), any())) thenReturn
               Future.successful(Option(genericMatch.copy(exclusionStatusCode = None)))
 

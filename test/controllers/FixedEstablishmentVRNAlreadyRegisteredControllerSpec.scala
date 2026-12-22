@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 HM Revenue & Customs
+ * Copyright 2026 HM Revenue & Customs
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,20 +17,23 @@
 package controllers
 
 import base.SpecBase
-import controllers.amend.{routes => amendRoutes}
+import controllers.amend.routes as amendRoutes
+import formats.Format.dateFormatter
 import models.euDetails.{EuConsumerSalesMethod, RegistrationType}
+import models.revalidate.ActiveTraderResult
 import models.{AmendMode, Country, Index, InternationalAddress, NormalMode, UserAnswers}
-import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{times, verify, verifyNoInteractions, when}
 import org.scalatestplus.mockito.MockitoSugar.mock
-import pages.euDetails._
+import pages.euDetails.*
 import play.api.inject.bind
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
-import queries.EuDetailsQuery
+import play.api.test.Helpers.*
+import queries.{ActiveTraderResultQuery, EuDetailsQuery}
 import repositories.AuthenticatedUserAnswersRepository
 import views.html.FixedEstablishmentVRNAlreadyRegisteredView
 
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
@@ -62,8 +65,8 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
           val view = application.injector.instanceOf[FixedEstablishmentVRNAlreadyRegisteredView]
 
-          status(result) mustEqual OK
-          contentAsString(result) mustEqual view(NormalMode, countryIndex)(request, messages(application)).toString
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(NormalMode, countryIndex, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
@@ -78,11 +81,37 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
           val view = application.injector.instanceOf[FixedEstablishmentVRNAlreadyRegisteredView]
 
-          status(result) mustEqual OK
-          contentAsString(result) mustEqual view(AmendMode, countryIndex)(request, messages(application)).toString
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(AmendMode, countryIndex, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
+      "must return OK and the correct view for a GET when an exclusion effective date exists" in {
+
+        val exclusionEffectiveDate: Option[LocalDate] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1))
+
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = exclusionEffectiveDate
+        )
+
+        val answers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+        
+        val application = applicationBuilder(userAnswers = Some(answers)).build()
+
+        running(application) {
+          val request = FakeRequest(GET, routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(NormalMode, countryIndex).url)
+
+          val result = route(application, request).value
+
+          val view = application.injector.instanceOf[FixedEstablishmentVRNAlreadyRegisteredView]
+
+          val formattedExclusionEffectiveDate: Option[String] = exclusionEffectiveDate.map(_.format(dateFormatter))
+
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(NormalMode, countryIndex, formattedExclusionEffectiveDate, isReversal = false)(request, messages(application)).toString
+        }
+      }
     }
 
     ".deleteAndRedirect" - {
@@ -104,10 +133,9 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
           val expectedAnswers = answers.remove(EuDetailsQuery(countryIndex)).success.value
 
-          status(result) mustEqual SEE_OTHER
+          status(result) `mustBe` SEE_OTHER
           redirectLocation(result).value mustBe amendRoutes.ChangeYourRegistrationController.onPageLoad().url
           verify(mockSessionRepository, times(1)).set(eqTo(expectedAnswers))
-
         }
       }
 
@@ -126,7 +154,7 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
           val result = route(application, request).value
 
-          status(result) mustEqual SEE_OTHER
+          status(result) `mustBe` SEE_OTHER
           redirectLocation(result).value mustBe amendRoutes.AmendJourneyRecoveryController.onPageLoad().url
           verifyNoInteractions(mockSessionRepository)
 

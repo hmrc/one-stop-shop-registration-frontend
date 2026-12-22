@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 HM Revenue & Customs
+ * Copyright 2026 HM Revenue & Customs
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,6 +30,7 @@ import play.api.mvc.Result
 import play.api.mvc.Results.Redirect
 import play.api.test.FakeRequest
 import play.api.test.Helpers.running
+import repositories.AuthenticatedUserAnswersRepository
 import services.CoreRegistrationValidationService
 import utils.FutureSyntax.FutureOps
 
@@ -40,13 +41,15 @@ import scala.concurrent.Future
 class CheckRejoinOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar with EitherValues {
 
   private val mockCoreRegistrationValidationService = mock[CoreRegistrationValidationService]
+  private val mockAuthenticatedUserAnswersRepository = mock[AuthenticatedUserAnswersRepository]
 
   class Harness(frontendAppConfig: FrontendAppConfig)
     extends CheckRejoinOtherCountryRegistrationFilterImpl(
       mode = Some(RejoinMode),
       coreRegistrationValidationService = mockCoreRegistrationValidationService,
       appConfig = frontendAppConfig,
-      clock = stubClockAtArbitraryDate
+      clock = stubClockAtArbitraryDate,
+      sessionRepository = mockAuthenticatedUserAnswersRepository
     ) {
     def callFilter(request: AuthenticatedDataRequest[_]): Future[Option[Result]] = filter(request)
   }

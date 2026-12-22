@@ -17,14 +17,18 @@
 package controllers.actions
 
 import config.FrontendAppConfig
+import controllers.rejoin.routes
 import logging.Logging
 import models.requests.AuthenticatedDataRequest
 import models.{Mode, RejoinLoopMode, RejoinMode}
 import play.api.mvc.Results.Redirect
 import play.api.mvc.{ActionFilter, Result}
+import repositories.AuthenticatedUserAnswersRepository
 import services.CoreRegistrationValidationService
+import services.revalidate.SetActiveTraderResult
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
+import utils.FutureSyntax.FutureOps
 
 import java.time.Clock
 import javax.inject.Inject
@@ -34,28 +38,33 @@ class CheckRejoinOtherCountryRegistrationFilterImpl(
                                                      mode: Option[Mode],
                                                      coreRegistrationValidationService: CoreRegistrationValidationService,
                                                      appConfig: FrontendAppConfig,
-                                                     clock: Clock
-                                                   )
-                                                   (implicit val executionContext: ExecutionContext)
-  extends ActionFilter[AuthenticatedDataRequest] with Logging {
+                                                     clock: Clock,
+                                                     sessionRepository: AuthenticatedUserAnswersRepository
+                                                   )(implicit val executionContext: ExecutionContext)
+  extends ActionFilter[AuthenticatedDataRequest] with SetActiveTraderResult with Logging {
 
   override protected def filter[A](request: AuthenticatedDataRequest[A]): Future[Option[Result]] = {
     implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
     if (appConfig.otherCountryRegistrationValidationEnabled && Seq(RejoinMode, RejoinLoopMode).exists(mode.contains)) {
-      coreRegistrationValidationService.searchUkVrn(request.vrn)(hc, request).map {
-        case Some(activeMatch) if activeMatch.isActiveTrader =>
-          Some(Redirect(controllers.rejoin.routes.RejoinAlreadyRegisteredOtherCountryController.onPageLoad(activeMatch.memberState)))
+      coreRegistrationValidationService.searchUkVrn(request.vrn)(hc, request).flatMap {
+        case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
+          // TODO -> TEST & FAKE
+          setActiveTraderResultAndRedirect(
+            activeMatch = activeMatch,
+            sessionRepository = sessionRepository,
+            redirect = routes.RejoinAlreadyRegisteredOtherCountryController.onPageLoad(activeMatch.memberState)
+          )(request, executionContext).map(Some(_))
 
         case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
           Some(Redirect(
-            controllers.rejoin.routes.CannotRejoinQuarantinedCountryController.onPageLoad(activeMatch.memberState, activeMatch.getEffectiveDate)
-          ))
+            routes.CannotRejoinQuarantinedCountryController.onPageLoad(activeMatch.memberState, activeMatch.getEffectiveDate)
+          )).toFuture
 
-        case _ => None
+        case _ => None.toFuture
       }
     } else {
-      Future.successful(None)
+      None.toFuture
     }
   }
 }
@@ -63,10 +72,11 @@ class CheckRejoinOtherCountryRegistrationFilterImpl(
 class CheckRejoinOtherCountryRegistrationFilter @Inject()(
                                                            coreRegistrationValidationService: CoreRegistrationValidationService,
                                                            appConfig: FrontendAppConfig,
-                                                           clock: Clock
+                                                           clock: Clock,
+                                                           sessionRepository: AuthenticatedUserAnswersRepository
                                                          )(implicit val executionContext: ExecutionContext) {
 
   def apply(mode: Option[Mode]): CheckRejoinOtherCountryRegistrationFilterImpl =
-    new CheckRejoinOtherCountryRegistrationFilterImpl(mode, coreRegistrationValidationService, appConfig, clock)
+    new CheckRejoinOtherCountryRegistrationFilterImpl(mode, coreRegistrationValidationService, appConfig, clock, sessionRepository)
 }
 

@@ -17,13 +17,14 @@
 package controllers.euDetails
 
 import config.FrontendAppConfig
-import controllers.GetCountry
 import controllers.actions.*
+import controllers.{GetCountry, routes}
 import forms.euDetails.EuTaxReferenceFormProvider
 import models.{Index, Mode, RejoinMode}
 import pages.euDetails.EuTaxReferencePage
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents, Result}
+import services.revalidate.SetActiveTraderResult
 import services.{CoreRegistrationValidationService, RejoinRedirectService}
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import utils.FutureSyntax.FutureOps
@@ -41,7 +42,8 @@ class EuTaxReferenceController @Inject()(
                                           appConfig: FrontendAppConfig,
                                           clock: Clock,
                                           view: EuTaxReferenceView
-                                        )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry {
+                                        )(implicit ec: ExecutionContext)
+  extends FrontendBaseController with I18nSupport with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -57,7 +59,7 @@ class EuTaxReferenceController @Inject()(
             case Some(value) => form.fill(value)
           }
 
-          Future.successful(Ok(view(preparedForm, mode, index, country)))
+          Ok(view(preparedForm, mode, index, country)).toFuture
       }
   }
 
@@ -70,7 +72,7 @@ class EuTaxReferenceController @Inject()(
 
           form.bindFromRequest().fold(
             formWithErrors =>
-              Future.successful(BadRequest(view(formWithErrors, mode, index, country))),
+              BadRequest(view(formWithErrors, mode, index, country)).toFuture,
 
             value => {
               lazy val successResult: Future[Result] = for {
@@ -84,11 +86,16 @@ class EuTaxReferenceController @Inject()(
                     RejoinRedirectService.redirectOnMatch(maybeMatch, clock).map(_.toFuture).getOrElse(successResult)
                   } else {
                     maybeMatch match {
-                      case Some(activeMatch) if activeMatch.isActiveTrader =>
-                        Future.successful(Redirect(controllers.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(mode, index)))
+                      case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
+                        // TODO -> Test
+                        setActiveTraderResultAndRedirect(
+                          activeMatch = activeMatch,
+                          sessionRepository = cc.sessionRepository,
+                          redirect = routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(mode, index)
+                        )
 
                       case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
-                        Future.successful(Redirect(controllers.routes.ExcludedVRNController.onPageLoad()))
+                        Redirect(routes.ExcludedVRNController.onPageLoad()).toFuture
 
                       case _ => successResult
                     }

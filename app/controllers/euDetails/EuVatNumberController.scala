@@ -17,13 +17,14 @@
 package controllers.euDetails
 
 import config.FrontendAppConfig
-import controllers.GetCountry
 import controllers.actions.*
+import controllers.{GetCountry, routes}
 import forms.euDetails.EuVatNumberFormProvider
 import models.{CountryWithValidationDetails, Index, Mode, RejoinMode}
 import pages.euDetails.{EuVatNumberPage, SellsGoodsToEUConsumersPage}
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents, Result}
+import services.revalidate.SetActiveTraderResult
 import services.{CoreRegistrationValidationService, RejoinRedirectService}
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import utils.FutureSyntax.FutureOps
@@ -41,7 +42,8 @@ class EuVatNumberController @Inject()(
                                        appConfig: FrontendAppConfig,
                                        clock: Clock,
                                        view: EuVatNumberView
-                                     )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry {
+                                     )(implicit ec: ExecutionContext)
+  extends FrontendBaseController with I18nSupport with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -59,7 +61,7 @@ class EuVatNumberController @Inject()(
 
           CountryWithValidationDetails.euCountriesWithVRNValidationRules.filter(_.country.code == country.code).head match {
             case countryWithValidationDetails =>
-              Future.successful(Ok(view(preparedForm, mode, index, countryWithValidationDetails)))
+              Ok(view(preparedForm, mode, index, countryWithValidationDetails)).toFuture
           }
 
       }
@@ -76,7 +78,7 @@ class EuVatNumberController @Inject()(
             formWithErrors =>
               CountryWithValidationDetails.euCountriesWithVRNValidationRules.filter(_.country.code == country.code).head match {
                 case countryWithValidationDetails =>
-                  Future.successful(BadRequest(view(formWithErrors, mode, index, countryWithValidationDetails)))
+                  BadRequest(view(formWithErrors, mode, index, countryWithValidationDetails)).toFuture
               },
 
             value => {
@@ -93,13 +95,18 @@ class EuVatNumberController @Inject()(
                     RejoinRedirectService.redirectOnMatch(maybeMatch, clock).map(_.toFuture).getOrElse(successResult)
                   } else {
                     maybeMatch match {
-                      case Some(activeMatch) if activeMatch.isActiveTrader =>
-                        Future.successful(Redirect(controllers.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(mode, index)))
+                      case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
+                        setActiveTraderResultAndRedirect(
+                          activeMatch = activeMatch,
+                          sessionRepository = cc.sessionRepository,
+                          redirect = routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(mode, index)
+                        )
 
                       case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
-                        Future.successful(Redirect(controllers.routes.ExcludedVRNController.onPageLoad()))
+                        Redirect(routes.ExcludedVRNController.onPageLoad()).toFuture
 
-                      case _ => successResult
+                      case _ =>
+                        successResult
                     }
                   }
                 }

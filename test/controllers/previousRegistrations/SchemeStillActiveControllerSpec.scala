@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 HM Revenue & Customs
+ * Copyright 2026 HM Revenue & Customs
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,19 +17,23 @@
 package controllers.previousRegistrations
 
 import base.SpecBase
+import formats.Format.dateFormatter
 import models.domain.PreviousSchemeNumbers
+import models.revalidate.ActiveTraderResult
 import models.{AmendMode, Country, Index, NormalMode, PreviousScheme, PreviousSchemeType, UserAnswers}
-import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{times, verify, verifyNoInteractions, when}
 import org.scalatestplus.mockito.MockitoSugar.mock
-import pages.previousRegistrations._
+import pages.previousRegistrations.*
 import play.api.inject.bind
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
+import queries.ActiveTraderResultQuery
 import queries.previousRegistration.PreviousSchemeForCountryQuery
 import repositories.AuthenticatedUserAnswersRepository
 import views.html.previousRegistrations.SchemeStillActiveView
 
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class SchemeStillActiveControllerSpec extends SpecBase {
@@ -63,8 +67,8 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
           val view = application.injector.instanceOf[SchemeStillActiveView]
 
-          status(result) mustEqual OK
-          contentAsString(result) mustEqual view(NormalMode, country, index, index)(request, messages(application)).toString
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(NormalMode, country, index, index, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
@@ -81,11 +85,39 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
           val view = application.injector.instanceOf[SchemeStillActiveView]
 
-          status(result) mustEqual OK
-          contentAsString(result) mustEqual view(AmendMode, country, index, index)(request, messages(application)).toString
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(AmendMode, country, index, index, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
+      "must return OK and the correct view for a GET when an exclusion effective date exists" in {
+
+        val country = Country.getCountryName("EE")
+
+        val exclusionEffectiveDate: Option[LocalDate] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1))
+
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = exclusionEffectiveDate
+        )
+
+        val answers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+
+        val application = applicationBuilder(userAnswers = Some(answers)).build()
+
+        running(application) {
+          val request = FakeRequest(GET, controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(NormalMode, "EE", index, index).url)
+
+          val result = route(application, request).value
+
+          val view = application.injector.instanceOf[SchemeStillActiveView]
+
+          val formattedExclusionEffectiveDate: Option[String] = exclusionEffectiveDate.map(_.format(dateFormatter))
+
+          status(result) `mustBe` OK
+          contentAsString(result) `mustBe` view(NormalMode, country, index, index, formattedExclusionEffectiveDate, isReversal = false)(request, messages(application)).toString
+        }
+      }
     }
 
     ".deleteAndRedirect" - {
@@ -107,7 +139,7 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
           val expectedAnswers = answers.remove(PreviousSchemeForCountryQuery(index, index)).success.value
 
-          status(result) mustEqual SEE_OTHER
+          status(result) `mustBe` SEE_OTHER
           redirectLocation(result).value mustBe controllers.amend.routes.ChangeYourRegistrationController.onPageLoad().url
           verify(mockSessionRepository, times(1)).set(eqTo(expectedAnswers))
 
@@ -137,7 +169,7 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
           val expectedAnswers = additionalAnswers.remove(PreviousSchemeForCountryQuery(index, index1)).success.value
 
-          status(result) mustEqual SEE_OTHER
+          status(result) `mustBe` SEE_OTHER
           redirectLocation(result).value mustBe controllers.amend.routes.ChangeYourRegistrationController.onPageLoad().url
           verify(mockSessionRepository, times(1)).set(eqTo(expectedAnswers))
 
@@ -159,7 +191,7 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
           val result = route(application, request).value
 
-          status(result) mustEqual SEE_OTHER
+          status(result) `mustBe` SEE_OTHER
           redirectLocation(result).value mustBe controllers.amend.routes.AmendJourneyRecoveryController.onPageLoad().url
           verifyNoInteractions(mockSessionRepository)
 

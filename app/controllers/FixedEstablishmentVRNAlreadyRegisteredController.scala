@@ -16,12 +16,15 @@
 
 package controllers
 
-import controllers.actions._
+import controllers.actions.*
 import controllers.amend.routes
+import formats.Format.dateFormatter
+import models.revalidate.ActiveTraderResult
 import models.{Index, Mode}
+import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
-import queries.EuDetailsQuery
+import queries.{ActiveTraderResultQuery, EuDetailsQuery}
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.FixedEstablishmentVRNAlreadyRegisteredView
 
@@ -32,13 +35,27 @@ class FixedEstablishmentVRNAlreadyRegisteredController @Inject()(
                                        override val messagesApi: MessagesApi,
                                        cc: AuthenticatedControllerComponents,
                                        view: FixedEstablishmentVRNAlreadyRegisteredView
-                                     )(implicit executionContext: ExecutionContext) extends FrontendBaseController with I18nSupport {
+                                     )(implicit executionContext: ExecutionContext)
+  extends FrontendBaseController with I18nSupport with Logging {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
-  def onPageLoad(mode: Mode, countryIndex: Index): Action[AnyContent] = (cc.actionBuilder andThen cc.identify) {
+  def onPageLoad(mode: Mode, countryIndex: Index): Action[AnyContent] = cc.authAndGetOptionalData(Some(mode)) {
     implicit request =>
-      Ok(view(mode, countryIndex))
+
+      // TODO - TEST
+      val activeTrader: ActiveTraderResult = request.userAnswers.flatMap(_.get(ActiveTraderResultQuery)) match {
+        case Some(answers) => answers
+        case _ =>
+          val errorMessage: String = "No active trader result retrieved"
+          val exception: Exception = new Exception(errorMessage)
+          logger.error(errorMessage)
+          throw exception
+      }
+
+      val formattedExclusionEffectiveDate: Option[String] = activeTrader.exclusionEffectiveDate.map(_.format(dateFormatter))
+
+      Ok(view(mode, countryIndex, formattedExclusionEffectiveDate, activeTrader.isReversal))
   }
 
   def deleteAndRedirect(countryIndex: Index): Action[AnyContent] = (cc.actionBuilder andThen cc.identify andThen cc.getData).async {

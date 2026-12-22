@@ -28,11 +28,11 @@ import scala.concurrent.{ExecutionContext, Future}
 
 trait SetActiveTraderResult {
 
-  private[revalidate] def setActiveTraderResultAndRedirect(
-                                                            activeMatch: Match,
-                                                            sessionRepository: AuthenticatedUserAnswersRepository,
-                                                            redirect: Call
-                                                          )(implicit request: AuthenticatedDataRequest[_], executionContext: ExecutionContext): Future[Result] = {
+  def setActiveTraderResultAndRedirect(
+                                        activeMatch: Match,
+                                        sessionRepository: AuthenticatedUserAnswersRepository,
+                                        redirect: Call
+                                      )(implicit request: AuthenticatedDataRequest[_], executionContext: ExecutionContext): Future[Result] = {
 
     val activeTrader = ActiveTraderResult(
       isReversal = activeMatch.exclusionStatusCode.contains(-1),

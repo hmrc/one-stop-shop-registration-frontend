@@ -20,8 +20,9 @@ import base.SpecBase
 import connectors.RegistrationConnector
 import forms.euDetails.EuVatNumberFormProvider
 import models.core.{Match, TraderId}
-import models.{Country, CountryWithValidationDetails, Index, Mode, NormalMode, RejoinMode}
-import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import models.revalidate.ActiveTraderResult
+import models.{Country, CountryWithValidationDetails, Index, Mode, NormalMode, RejoinMode, UserAnswers}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito
 import org.mockito.Mockito.{times, verify, when}
 import org.scalatest.BeforeAndAfterEach
@@ -29,7 +30,8 @@ import org.scalatestplus.mockito.MockitoSugar
 import pages.euDetails.{EuCountryPage, EuVatNumberPage}
 import play.api.inject.bind
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
+import queries.ActiveTraderResultQuery
 import repositories.AuthenticatedUserAnswersRepository
 import services.{CoreRegistrationValidationService, RejoinRegistrationService}
 import testutils.RegistrationData.registration
@@ -296,9 +298,54 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
         }
       }
 
+      "must redirect to FixedEstablishmentVRNAlreadyRegisteredController page when an exclusion date exists and is after today" in {
+
+        val euVrn: String = "SI33333333"
+
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate).plusDays(2)
+
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = Some(exclusionEffectiveDate)
+        )
+
+        val answers: UserAnswers = baseUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+
+        val application =
+          applicationBuilder(userAnswers = Some(answers))
+            .configure(
+              "features.other-country-reg-validation-enabled" -> true
+            )
+            .overrides(
+              bind[CoreRegistrationValidationService].toInstance(mockCoreRegistrationValidationService)
+            ).build()
+
+        running(application) {
+
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(6),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
+
+          when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
+            Future.successful(Option(expectedResponse))
+
+          val request =
+            FakeRequest(POST, euVatNumberSubmitRoute())
+              .withFormUrlEncodedBody(("value", euVrn))
+
+          val result = route(application, request).value
+
+          status(result) mustEqual SEE_OTHER
+          redirectLocation(result).value mustEqual controllers.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(NormalMode, index).url
+        }
+      }
+
       "must redirect to ExcludedVRNController page when the vat number is excluded for match FixedEstablishmentQuarantinedNETP " in {
 
         val euVrn: String = "SI33333333"
+
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate)
 
         val application = applicationBuilder(userAnswers = Some(baseUserAnswers))
           .configure(
@@ -310,7 +357,10 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         running(application) {
 
-          val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(4),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
 
           when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
             Future.successful(Option(expectedResponse))
@@ -329,6 +379,8 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         val euVrn: String = "SI33333333"
 
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate)
+
         val application = applicationBuilder(userAnswers = Some(baseUserAnswers))
           .configure(
             "features.other-country-reg-validation-enabled" -> true
@@ -339,7 +391,10 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         running(application) {
 
-          val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(4),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
 
           when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
             Future.successful(Option(expectedResponse))
@@ -358,6 +413,8 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         val euVrn: String = "SI33333333"
 
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate)
+
         val application = applicationBuilder(userAnswers = Some(baseUserAnswers))
           .configure(
             "features.other-country-reg-validation-enabled" -> true
@@ -368,7 +425,10 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         running(application) {
 
-          val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(4),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
 
           when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
             Future.successful(Option(expectedResponse))
@@ -387,6 +447,8 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         val euVrn: String = "SI33333333"
 
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate)
+
         val application = applicationBuilder(userAnswers = Some(baseUserAnswers))
           .configure(
             "features.other-country-reg-validation-enabled" -> true
@@ -397,7 +459,10 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         running(application) {
 
-          val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6))
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(6),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
 
           when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
             Future.successful(Option(expectedResponse))
@@ -418,6 +483,8 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         val euVrn: String = "SI33333333"
 
+        val exclusionEffectiveDate: LocalDate = LocalDate.now(stubClockAtArbitraryDate).minusYears(2)
+
         val application = applicationBuilder(userAnswers = Some(baseUserAnswers))
           .configure(
             "features.other-country-reg-validation-enabled" -> true
@@ -428,7 +495,10 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
 
         running(application) {
 
-          val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6))
+          val expectedResponse = genericMatch.copy(
+            exclusionStatusCode = Some(6),
+            exclusionEffectiveDate = Some(exclusionEffectiveDate)
+          )
 
           when(mockCoreRegistrationValidationService.searchEuVrn(eqTo(euVrn), eqTo(country.code), any())(any(), any())) thenReturn
             Future.successful(Option(expectedResponse))
@@ -578,6 +648,7 @@ class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with BeforeAn
         }
       }
 
+      // TODO -> FIX -> Going into active trader instead of quaramtined
       "must redirect to CannotRejoinQuarantinedCountryController page when the vat number is excluded for match FixedEstablishmentQuarantinedNETP and mode=RejoinMode" in {
 
         val euVrn: String = "SI33333333"

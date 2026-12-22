@@ -16,12 +16,15 @@
 
 package controllers.previousRegistrations
 
-import controllers.actions._
+import controllers.actions.*
 import controllers.amend.routes
+import formats.Format.dateFormatter
 import logging.Logging
+import models.revalidate.ActiveTraderResult
 import models.{Country, Index, Mode}
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import queries.ActiveTraderResultQuery
 import queries.previousRegistration.PreviousSchemeForCountryQuery
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.previousRegistrations.SchemeStillActiveView
@@ -37,10 +40,23 @@ class SchemeStillActiveController @Inject()(
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
-  def onPageLoad(mode: Mode, countryCode: String, countryIndex: Index, schemeIndex: Index): Action[AnyContent] = (cc.actionBuilder andThen cc.identify) {
+  def onPageLoad(mode: Mode, countryCode: String, countryIndex: Index, schemeIndex: Index): Action[AnyContent] = (cc.authAndGetOptionalData(Some(mode))) {
     implicit request =>
 
-      Ok(view(mode, Country.getCountryName(countryCode), countryIndex, schemeIndex))
+      // TODO - TEST
+      val activeTrader: ActiveTraderResult = request.userAnswers.flatMap(_.get(ActiveTraderResultQuery)) match {
+        case Some(answers) => answers
+        case _ =>
+          val errorMessage: String = "No active trader result retrieved"
+          val exception: Exception = new Exception(errorMessage)
+          logger.error(errorMessage)
+          throw exception
+      }
+
+      val formattedExclusionEffectiveDate: Option[String] = activeTrader.exclusionEffectiveDate.map(_.format(dateFormatter))
+
+
+      Ok(view(mode, Country.getCountryName(countryCode), countryIndex, schemeIndex, formattedExclusionEffectiveDate, activeTrader.isReversal))
   }
 
   def deleteAndRedirect(countryIndex: Index, schemeIndex: Index): Action[AnyContent] = (cc.actionBuilder andThen cc.identify andThen cc.getData).async {

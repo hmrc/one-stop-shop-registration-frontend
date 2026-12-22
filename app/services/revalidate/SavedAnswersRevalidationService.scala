@@ -198,7 +198,7 @@ class SavedAnswersRevalidationService @Inject()(
                                       previousScheme: Option[PreviousScheme] = None
                                     )(implicit request: AuthenticatedDataRequest[_]): Future[Option[Result]] = {
     (maybeMatch, previousScheme) match {
-      case (Some(activeMatch), Some(previousScheme)) if activeMatch.isActiveTrader && PreviousScheme.OSSU == previousScheme =>
+      case (Some(activeMatch), Some(previousScheme)) if activeMatch.isActiveTrader(clock) && PreviousScheme.OSSU == previousScheme =>
         setActiveTraderResultAndRedirect(
           activeMatch = activeMatch,
           sessionRepository = authenticatedUserAnswersRepository,
@@ -207,7 +207,7 @@ class SavedAnswersRevalidationService @Inject()(
           Some(result).toFuture
         }
 
-      case (Some(activeMatch), None) if activeMatch.isActiveTrader =>
+      case (Some(activeMatch), None) if activeMatch.isActiveTrader(clock) =>
         setActiveTraderResultAndRedirect(
           activeMatch = activeMatch,
           sessionRepository = authenticatedUserAnswersRepository,

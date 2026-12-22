@@ -29,6 +29,7 @@ import pages.previousRegistrations.{PreviousOssNumberPage, PreviousSchemePage}
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents, Result}
 import queries.previousRegistration.{AllPreviousSchemesForCountryWithOptionalVatNumberQuery, NonCompliantDetailsQuery}
+import services.revalidate.SetActiveTraderResult
 import services.{CoreRegistrationValidationService, RejoinRedirectService}
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import utils.FutureSyntax.FutureOps
@@ -46,7 +47,8 @@ class PreviousOssNumberController @Inject()(
                                              appConfig: FrontendAppConfig,
                                              clock: Clock,
                                              view: PreviousOssNumberView
-                                           )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry {
+                                           )(implicit ec: ExecutionContext)
+  extends FrontendBaseController with I18nSupport with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -73,7 +75,7 @@ class PreviousOssNumberController @Inject()(
           }
           CountryWithValidationDetails.euCountriesWithVRNValidationRules.filter(_.country.code == country.code).head match {
             case countryWithValidationDetails =>
-              Future.successful(Ok(view(preparedForm, mode, countryIndex, schemeIndex, countryWithValidationDetails, previousSchemeHintText)))
+              Ok(view(preparedForm, mode, countryIndex, schemeIndex, countryWithValidationDetails, previousSchemeHintText)).toFuture
           }
       }
   }
@@ -99,7 +101,7 @@ class PreviousOssNumberController @Inject()(
             formWithErrors =>
               CountryWithValidationDetails.euCountriesWithVRNValidationRules.filter(_.country.code == country.code).head match {
                 case countryWithValidationDetails =>
-                  Future.successful(BadRequest(view(formWithErrors, mode, countryIndex, schemeIndex, countryWithValidationDetails, previousSchemeHintText)))
+                  BadRequest(view(formWithErrors, mode, countryIndex, schemeIndex, countryWithValidationDetails, previousSchemeHintText)).toFuture
               },
 
             value => {
@@ -135,11 +137,16 @@ class PreviousOssNumberController @Inject()(
           RejoinRedirectService.redirectOnMatch(maybeMatch, clock).map(_.toFuture).getOrElse(defaultResult())
         } else {
           maybeMatch match {
-            case Some(activeMatch) if activeMatch.isActiveTrader =>
-              Future.successful(Redirect(
-                controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(mode, activeMatch.memberState, countryIndex, schemeIndex)))
+            case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
+              // TODO -> TEST
+              setActiveTraderResultAndRedirect(
+                activeMatch = activeMatch,
+                sessionRepository = cc.sessionRepository,
+                redirect = routes.SchemeStillActiveController.onPageLoad(mode, activeMatch.memberState, countryIndex, schemeIndex)
+              )
+
             case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
-              Future.successful(Redirect(controllers.previousRegistrations.routes.SchemeQuarantinedController.onPageLoad(mode, countryIndex, schemeIndex)))
+              Redirect(routes.SchemeQuarantinedController.onPageLoad(mode, countryIndex, schemeIndex)).toFuture
             case Some(activeMatch) =>
               defaultResult(Some(activeMatch))
             case _ =>

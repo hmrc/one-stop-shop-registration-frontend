@@ -46,6 +46,7 @@ case class Match(
                     nonCompliantReturns: Option[Int],
                     nonCompliantPayments: Option[Int]
                   ) extends Logging {
+
   def getEffectiveDate: String = {
     exclusionEffectiveDate match {
       case Some(date) =>
@@ -57,9 +58,14 @@ case class Match(
     }
   }
 
-  def isActiveTrader: Boolean = {
+  def isActiveTrader(clock: Clock): Boolean = {
+
+    val today: LocalDate = LocalDate.now(clock)
+    
     traderId.isAnOSSTrader &&
-      exclusionStatusCode.isEmpty || exclusionStatusCode.contains(-1)
+      exclusionStatusCode.isEmpty ||
+      exclusionStatusCode.contains(-1) ||
+      today.isBefore(LocalDate.parse(getEffectiveDate))
   }
 
   def isQuarantinedTrader(clock: Clock): Boolean = {

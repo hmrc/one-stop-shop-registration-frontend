@@ -1,5 +1,5 @@
 @*
- * Copyright 2024 HM Revenue & Customs
+ * Copyright 2026 HM Revenue & Customs
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,22 +15,47 @@
  *@
 
 @this(
-        layout: templates.Layout
+layout: templates.Layout
 )
 
-@(ossYourAccountUrl: String, countryName: String)(implicit request: Request[_], messages: Messages)
+@(
+    ossYourAccountUrl: String,
+    countryName: String,
+    formattedExclusionEffectiveDate: Option[String],
+    isReversal: Boolean
+)(implicit request: Request[_], messages: Messages)
 
-  @layout(pageTitle = titleNoForm(messages("rejoinAlreadyRegisteredOtherCountry.title", countryName))) {
+@titleText = @{
+    formattedExclusionEffectiveDate match {
+        case Some(date) if !isReversal => messages("activeTrader.withExclusionDate.title", date)
+        case _ => messages("rejoinAlreadyRegisteredOtherCountry.title", countryName)
+    }
+}
 
-    <h1 class="govuk-heading-l">@messages("rejoinAlreadyRegisteredOtherCountry.heading", countryName)</h1>
+@layout(pageTitle = titleNoForm(titleText)) {
 
-    <p class="govuk-body">@messages("rejoinAlreadyRegisteredOtherCountry.p1")</p>
+    @formattedExclusionEffectiveDate match {
+        case Some(date) if !isReversal => {
 
-    <p class="govuk-body">@Html(messages("rejoinAlreadyRegisteredOtherCountry.contact"))</p>
+            <h1 class="govuk-heading-l">@messages("activeTrader.withExclusionDate.heading", date)</h1>
 
-    <p class="govuk-body">
-      <a class="govuk-link" href="@ossYourAccountUrl">
-      @messages("rejoinAlreadyRegisteredOtherCountry.yourAccount")
-      </a>
-    </p>
-  }
+            <p class="govuk-body">@messages("activeTrader.withExclusionDate.p1")</p>
+
+            <p class="govuk-body">@Html(messages("activeTrader.withExclusionDate.BTA.link"))</p>
+        }
+
+        case _ => {
+            <h1 class="govuk-heading-l">@messages("rejoinAlreadyRegisteredOtherCountry.heading", countryName)</h1>
+
+            <p class="govuk-body">@messages("rejoinAlreadyRegisteredOtherCountry.p1")</p>
+
+            <p class="govuk-body">@Html(messages("rejoinAlreadyRegisteredOtherCountry.contact"))</p>
+
+            <p class="govuk-body">
+                <a class="govuk-link" href="@ossYourAccountUrl">
+                    @messages("rejoinAlreadyRegisteredOtherCountry.yourAccount")
+                </a>
+            </p>
+        }
+    }
+}

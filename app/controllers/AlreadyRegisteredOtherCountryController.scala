@@ -16,34 +16,45 @@
 
 package controllers
 
-import controllers.actions._
 import connectors.RegistrationConnector
+import controllers.actions.*
+import formats.Format.dateFormatter
+import logging.Logging
 import models.Country
+import models.revalidate.ActiveTraderResult
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import queries.ActiveTraderResultQuery
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.AlreadyRegisteredOtherCountryView
 
-import scala.concurrent.ExecutionContext
 import javax.inject.Inject
+import scala.concurrent.ExecutionContext
 
 class AlreadyRegisteredOtherCountryController @Inject()(
-                                       override val messagesApi: MessagesApi,
-                                       cc: AuthenticatedControllerComponents,
-                                       view: AlreadyRegisteredOtherCountryView,
-                                       connector: RegistrationConnector
-                                     )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport {
+                                                         override val messagesApi: MessagesApi,
+                                                         cc: AuthenticatedControllerComponents,
+                                                         view: AlreadyRegisteredOtherCountryView,
+                                                         connector: RegistrationConnector
+                                                       )(implicit ec: ExecutionContext)
+  extends FrontendBaseController with I18nSupport with Logging {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
-  def onPageLoad(countryCode: String): Action[AnyContent] = (cc.actionBuilder andThen cc.identify).async {
+  def onPageLoad(countryCode: String): Action[AnyContent] = cc.authAndGetOptionalData().async {
     implicit request =>
+      
+      val activeTrader: Option[ActiveTraderResult] = request.userAnswers.flatMap(_.get(ActiveTraderResultQuery))
+
+      val formattedExclusionEffectiveDate: Option[String] = activeTrader.flatMap(_.exclusionEffectiveDate.map(_.format(dateFormatter)))
+
+      val isReversal: Boolean = activeTrader.exists(_.isReversal)
 
       connector.getSavedExternalEntry().map {
         case Right(response) =>
-          Ok(view(Country.getCountryName(countryCode), response.url))
+          Ok(view(Country.getCountryName(countryCode), response.url, formattedExclusionEffectiveDate, isReversal))
         case Left(_) =>
-          Ok(view(Country.getCountryName(countryCode), None))
+          Ok(view(Country.getCountryName(countryCode), None, formattedExclusionEffectiveDate, isReversal))
       }
   }
 }

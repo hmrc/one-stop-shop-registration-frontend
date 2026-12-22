@@ -26,7 +26,7 @@ import java.time.Clock
 object RejoinRedirectService extends Logging {
 
   def redirectOnMatch(maybeMatch: Option[Match], clock: Clock): Option[Result] = maybeMatch match {
-    case Some(activeMatch) if activeMatch.isActiveTrader =>
+    case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
       Some(Redirect(controllers.rejoin.routes.RejoinAlreadyRegisteredOtherCountryController.onPageLoad(activeMatch.memberState)))
     case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
       Some(Redirect(controllers.rejoin.routes.CannotRejoinQuarantinedCountryController.onPageLoad(
